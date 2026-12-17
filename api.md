@@ -1,6 +1,6 @@
 # Alcovia Tool API
 
-The eight capabilities described in [ASSIGNMENT.md](ASSIGNMENT.md) use a shared HTTP request and result contract. Every tool is discoverable through the catalogue. The current implementation of the five retrieval tools reads directly from a normalized in-memory copy of the supplied JSON files.
+The eight capabilities described in [ASSIGNMENT.md](ASSIGNMENT.md) use a shared HTTP request and result contract. Every tool is discoverable through the catalogue. Retrieval operates on a normalized working copy of the supplied JSON files, while action records are stored in a local JSONL journal.
 
 ## 1. Request processing
 
@@ -25,14 +25,14 @@ The authenticated application supplies the exact caller identity. Argument schem
 | `POST /tools/list_sessions` | Retrieve and filter sessions. | Implemented |
 | `POST /tools/get_progress` | Retrieve dated progress entries. | Implemented |
 | `POST /tools/search_faqs` | Retrieve relevant current FAQ answers. | Implemented |
-| `POST /tools/reschedule_session` | Move a scheduled session. | Planned |
-| `POST /tools/escalate_to_coach` | Create a task for a student's assigned coach. | Planned |
-| `POST /tools/log_feedback` | Record feedback or a complaint. | Planned |
-| `POST /reset` | Restore the original dataset and clear the action log. | Planned |
+| `POST /tools/reschedule_session` | Move a scheduled session. | Implemented |
+| `POST /tools/escalate_to_coach` | Create a task for a student's assigned coach. | Implemented |
+| `POST /tools/log_feedback` | Record feedback or a complaint. | Implemented |
+| `POST /reset` | Restore the original dataset and clear the action log. | Implemented |
 
 ## 3. Tool discovery
 
-`GET /tools` returns a JSON array. Each element contains a `name`, a model-facing `description`, and `parameters` containing a JSON Schema for the tool's `args` object. The argument models generate these schemas so discovery and request validation share the same definitions. All eight capabilities are listed; until their handlers are implemented, calls to the planned tools return `not_found`.
+`GET /tools` returns a JSON array. Each element contains a `name`, a model-facing `description`, and `parameters` containing a JSON Schema for the tool's `args` object. The argument models generate these schemas so discovery and request validation share the same definitions. All eight capabilities are listed.
 
 ## 4. Common tool call contract
 
@@ -101,12 +101,12 @@ Example error when a parent requests data for a student outside their scope:
 
 | Code | Meaning |
 |---|---|
-| `forbidden` | Caller identity is inconsistent with its role, or the target is outside the caller's allowed student scope. The same refusal applies to an unknown target ID outside that scope. |
+| `forbidden` | Caller identity is inconsistent with its role, the target is outside the caller's allowed student scope, or an action is forbidden by policy. The same refusal applies to an unknown target ID outside that scope. |
 | `not_found` | The requested authorized resource or tool is unavailable. |
-| `invalid_request` | The request or its arguments fail validation. |
+| `invalid_request` | The request or its arguments fail validation, the proposed session conflicts with another booking, or a temporary storage failure prevents completing the operation. |
 | `needs_clarification` | Conflicting evidence or ambiguity prevents a reliable answer. |
 
-The application returns the assignment's success/error envelope for tool outcomes. HTTP-layer parsing and routing errors retain their HTTP status with the same structured error format.
+The application returns the assignment's success/error envelope for tool outcomes. HTTP-layer parsing and routing errors retain their HTTP status with the same structured error format. A storage failure returns HTTP 503 and leaves successful action history and the working dataset unchanged.
 
 ## 5. Authorization
 
@@ -165,12 +165,38 @@ The deterministic search in `app/faq_search.py` applies the following steps.
 
 `data.results[]` contains `faq_id`, `question`, `answer`, `updated_at`. The question and answer are returned verbatim from the selected record, and the current policy's original update date is preserved.
 
-## 7. Action tool designs (planned)
+## 7. Action tool designs
 
-| Tool | Required arguments | Intended response data |
+| Tool | Required arguments | Response data |
 |---|---|---|
 | `reschedule_session` | `session_id`, `new_datetime` (ISO datetime with offset) | `session` with the same fields as a session-list item. |
 | `escalate_to_coach` | `student_id`, `reason`, `summary` | `task` with `task_id`, `student_id`, `coach_id`, `reason`. |
 | `log_feedback` | `student_id`, `text` | `feedback` with `feedback_id`, `student_id`. |
 
-All action handlers will authorize the caller against the target student, validate action-specific rules, and append one JSON record to `actions_log.jsonl` per successful action. Rescheduling will update the working dataset for subsequent reads. The reset endpoint will restore the original fixtures and clear the action log.
+### `reschedule_session`
+
+Resolve the requested session ID and authorize its owning student. An unknown or inaccessible session ID receives the same `forbidden` response. The code checks the reviewed FAQ versions `F017` and `F016` and refuses to act if a newer version requires review. The following rules apply.
+
+- The student must be active and the existing session must be scheduled and in the future.
+- At least 12 hours must remain until the original session. The proposed timestamp must identify a different future instant and include a timezone offset.
+- A student may successfully reschedule up to three times per IST calendar month, counted at action time across all callers and sessions.
+- A booking may not overlap winter break, from 30 December through 3 January inclusive. Existing bookings during that period can be moved out of it.
+- The entire proposed duration must be available for the same student and mentor. Adjacent bookings are permitted because the end of one session can equal the start of another. Cancelled sessions do not occupy a slot.
+
+On success, the service returns the updated session and makes the new start visible to subsequent `list_sessions` calls. Availability refusals do not expose another student's identity or booking details.
+
+### `escalate_to_coach`
+
+Authorize the student, verify that the assigned coach's roster includes the student, and record the supplied reason and summary. The service generates a unique task ID such as `T-0001` and returns it with the student ID, assigned coach ID and reason. The local journal stores the summary for follow-up.
+
+### `log_feedback`
+
+Authorize the student and validate that the feedback text is non-empty. The service generates a unique feedback ID such as `FB-0001` and records the supplied text in the journal. Paused students remain eligible for escalation and feedback.
+
+## 8. Action journal and reset
+
+`actions_log.jsonl` is the durable record of successful actions. Each line includes `tool`, `caller_id`, `role`, `student_id`, `timestamp`, validated `args` and the returned `result`. Reschedules also record `previous_start`. The timestamp comes from `data/meta.json`. Failed requests add no record. Task and feedback records are local and are never sent to anyone.
+
+The service uses a single worker and a shared lock for reads, mutations and resets. The journal is updated atomically, and the working session is changed only after persistence succeeds. Startup loads the original JSON fixtures and replays successful session changes from the journal. Task and feedback IDs and monthly quota counts also derive from the journal, so a restart preserves them.
+
+`POST /reset` requires no arguments. It reloads the original dataset, clears the journal, returns action counters to their initial state and responds with `{"ok": true, "data": {}}`. The endpoint is intended for the assignment evaluator's clean-state tests. A failed reset retains the current state and log.

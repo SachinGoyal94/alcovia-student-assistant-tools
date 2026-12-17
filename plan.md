@@ -2,7 +2,7 @@
 
 **Deadline:** 19 December 2026, 12:00 noon IST  
 **Estimated implementation time:** 6–8 focused hours  
-**Status:** Phases 1–3 complete; action handlers and reset are pending
+**Status:** Phases 1–4 complete; final verification and submission review remain
 
 ## 1. What we are building
 
@@ -62,7 +62,8 @@ alcovia-student-assistant-tools/
 │   ├── schemas.py            # Tool arguments and catalogue definitions
 │   ├── store.py              # Data loading, normalization, state and reset
 │   ├── access.py             # Identity and student authorization
-│   ├── tools.py              # Eight tool handlers
+│   ├── tools.py              # Structured retrieval handlers
+│   ├── actions.py            # Action validation, logging and replay
 │   └── faq_search.py         # FAQ filtering and relevance ranking
 ├── tests/                    # API, authorization and action tests
 ├── actions_log.jsonl          # Runtime action audit log
@@ -169,13 +170,13 @@ The assignment encourages reasonable assumptions for ambiguous cases. These are 
 | Monthly rescheduling quota | Count successful moves in the dataset clock's IST calendar month per student, including successive moves of the same session. Reset clears the history. |
 | Paused student | Permit authorized reads, feedback and escalation. Refuse rescheduling while paused. |
 | Coach-only session notes | Use the sample's family-summary response fields for all roles initially. The assignment gives no explicit raw-note output contract. |
-| Action durability | Keep active state in memory and successful action history on disk. For the assignment, reset restores the supplied fixtures and clears the log; document restart behavior and keep runtime state consistent. |
+| Action durability | Store successful actions in an atomic JSONL journal and replay session changes at startup. The original JSON fixtures are preserved, and reset restores them and clears the journal. Use a single service worker and shared lock for consistent state. |
 
 ## 7. Tool catalogue and reset
 
 `GET /tools` will expose all eight tool names, model-facing descriptions and JSON argument schemas, including required/optional fields, allowed enum values and date formats. Descriptions should help the assistant select the right student ID, understand the result and escalate when a tool cannot safely act.
 
-`POST /reset` will reload and normalize the original JSON fixtures, reset runtime state and action IDs, and clear `actions_log.jsonl`. Test that a session moved before reset returns to its original time after reset.
+`POST /reset` reloads and normalizes the original JSON fixtures, resets runtime state and action IDs, and clears `actions_log.jsonl`. Tests verify that a moved session returns to its original time after reset.
 
 ## 8. Test strategy
 
