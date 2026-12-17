@@ -159,9 +159,9 @@ Select the authorized student's entries in chronological order. Both dates are i
 The deterministic search in `app/faq_search.py` applies the following steps.
 
 1. Group questions by normalized text and keep the latest `updated_at` on or before the dataset clock. This selects the current rescheduling (`F017`) and refund (`F018`) policies.
-2. Filter by `audience`. Public FAQs are available to authenticated callers; internal FAQs are available to coaches. The ranking uses only eligible documents.
+2. Filter by `audience`. Public FAQs are available to authenticated callers and internal FAQs are available to coaches. An explicit request for internal material uses only permitted internal records. The ranking uses only eligible documents.
 3. Normalize query and FAQ terms, including domain synonyms and common phrases such as “move a session” and “money back.” Weight terms by inverse document frequency, giving question matches three times the weight of answer-only matches.
-4. Require relevant question or topic evidence, penalize weak overlap, and sort by score. Return up to three results close to the highest score. Unsupported or restricted-only queries return the same `not_found` error.
+4. Require relevant question or topic evidence, penalize weak overlap, and sort by score. Specific requested details such as contact numbers or processing times must be supported by the FAQ text. Return up to three results close to the highest score. Unsupported or restricted-only queries return the same `not_found` error.
 
 `data.results[]` contains `faq_id`, `question`, `answer`, `updated_at`. The question and answer are returned verbatim from the selected record, and the current policy's original update date is preserved.
 

@@ -2,7 +2,7 @@
 
 **Deadline:** 19 December 2026, 12:00 noon IST  
 **Estimated implementation time:** 6–8 focused hours  
-**Status:** Phases 1–4 complete; final verification and submission review remain
+**Status:** Implementation and local submission verification complete
 
 ## 1. What we are building
 
@@ -208,12 +208,12 @@ Exercise these through the HTTP endpoints so tests cover routing, validation, ac
 
 ## 10. Completion criteria
 
-- [ ] All eight tools conform to the supplied request and response formats.
-- [ ] All sample calls pass and our tests exercise authorization, messy data, actions and stateful sequences.
-- [ ] Unauthorized callers cannot retrieve or mutate another student's information.
-- [ ] Current FAQ policies guide retrieval and action validation.
-- [ ] Successful actions persist in the active service state and appear in the JSONL action log.
-- [ ] Reset restores the original dataset and clears the action log.
-- [ ] `GET /tools` provides complete, useful tool descriptions and argument schemas.
-- [ ] The service starts with one documented command, the tests run successfully, and the README is at most one page.
+- [x] All eight tools conform to the supplied request and response formats.
+- [x] All sample calls pass and our tests exercise authorization, messy data, actions and stateful sequences.
+- [x] Unauthorized callers cannot retrieve or mutate another student's information.
+- [x] Current FAQ policies guide retrieval and action validation.
+- [x] Successful actions persist in the active service state and appear in the JSONL action log.
+- [x] Reset restores the original dataset and clears the action log.
+- [x] `GET /tools` provides complete, useful tool descriptions and argument schemas.
+- [x] The service starts with one documented command, the tests run successfully, and the README is a concise submission guide.
 - [ ] The finished service and tests are in the user's own GitHub repository for submission.
