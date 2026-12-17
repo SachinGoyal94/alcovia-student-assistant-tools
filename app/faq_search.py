@@ -12,7 +12,8 @@ STOP_WORDS = set(
     "a an the and or of to in on at for from with by as is are was were be been being "
     "do does did can could should would will may i me my we our you your it its they their "
     "what which who where when how this that these those there any some if about please "
-    "tell know want need get gets got have has had policy information detail details".split()
+    "tell know want need get gets got have has had policy information detail details "
+    "all during after last quickly soon s t".split()
 )
 
 PHRASE_ALIASES = {
@@ -28,10 +29,20 @@ PHRASE_ALIASES = {
     "get in touch": "contact",
     "year end break": "winter break",
     "christmas break": "winter break",
+    "december holidays": "winter break",
+    "do not attend": "miss",
+    "don t attend": "miss",
+    "no show": "miss",
+    "will not attend": "miss",
+    "won t attend": "miss",
     "data protection": "privacy",
     "data security": "privacy",
     "progress updates": "progress report",
     "progress update": "progress report",
+    "contact number": "phone",
+    "mobile number": "phone",
+    "telephone number": "phone",
+    "email address": "email",
 }
 
 WORD_ALIASES = {
@@ -48,11 +59,18 @@ WORD_ALIASES = {
     "move": "reschedule",
     "shift": "reschedule",
     "switch": "change",
+    "replacement": "change",
+    "replace": "change",
     "postpone": "reschedule",
     "cancellation": "cancel",
     "reimbursement": "refund",
     "refunding": "refund",
     "length": "duration",
+    "timing": "schedule",
+    "held": "schedule",
+    "run": "schedule",
+    "frequency": "often",
+    "frequently": "often",
     "misses": "miss",
     "missed": "miss",
     "skipped": "miss",
@@ -65,19 +83,30 @@ WORD_ALIASES = {
     "install": "download",
     "tracked": "track",
     "tracking": "track",
+    "updated": "update",
     "pay": "payment",
     "paying": "payment",
     "accepted": "accept",
     "renewal": "retention",
     "renew": "retention",
+    "approve": "approval",
+    "staff": "coach",
     "protected": "privacy",
     "protect": "privacy",
     "confidential": "privacy",
     "private": "privacy",
+    "see": "visible",
+    "view": "visible",
+    "access": "visible",
+    "share": "visible",
     "college": "university",
     "admission": "application",
     "admissions": "application",
     "escalate": "escalation",
+    "holiday": "break",
+    "completion": "complete",
+    "graduate": "complete",
+    "teen": "student",
 }
 
 # These domain terms distinguish specific FAQ topics from generic shared words.
@@ -85,7 +114,12 @@ WORD_ALIASES = {
 TOPIC_TERMS = {
     "reschedule", "refund", "workshop", "certificate", "roadmap", "pause", "download",
     "privacy", "university", "sibling", "retention", "escalation", "miss", "winter", "payment", "mentor_change",
+    "coach_response", "progress_tracking",
 }
+
+# Actions and policy requests often contain additional personal context not present in the FAQ.
+ACTION_TOPICS = {"reschedule", "refund", "pause", "miss", "escalation", "mentor_change", "download"}
+REQUESTED_DETAILS = {"phone", "email", "password", "processing"}
 
 
 def words(text: str) -> list[str]:
@@ -105,11 +139,19 @@ def term_set(text: str) -> set[str]:
             token = token[:-3] + "y"
         elif token.endswith("s") and len(token) > 3 and not token.endswith(("ss", "us")):
             token = WORD_ALIASES.get(token, token[:-1])
-        terms.add(WORD_ALIASES.get(token, token))
+        token = WORD_ALIASES.get(token, token)
+        if token not in STOP_WORDS:
+            terms.add(token)
     if {"change", "session"} <= terms:
         terms.add("reschedule")
     if {"change", "mentor"} <= terms and "session" not in terms:
         terms.add("mentor_change")
+    if {"coach", "response"} <= terms:
+        terms.add("coach_response")
+    if {"progress", "track"} <= terms or {"milestone", "update"} <= terms:
+        terms.add("progress_tracking")
+    if {"student", "visible"} <= terms and terms & {"data", "another", "other"}:
+        terms.add("privacy")
     return terms
 
 
@@ -128,12 +170,15 @@ def current_faqs(dataset: Dataset) -> list[Record]:
 
 def search_faqs(dataset: Dataset, caller: Caller, args: SearchFaqsArgs) -> dict:
     query = term_set(args.query)
+    internal_requested = "internal" in query
+    query.discard("internal")
     if not query:
         raise ToolError("not_found", "No relevant FAQ answer is available.")
 
     eligible = [
         faq for faq in current_faqs(dataset)
-        if faq["audience"] == "all" or (caller.role == "coach" and faq["audience"] == "internal")
+        if (faq["audience"] == "all" and not internal_requested)
+        or (caller.role == "coach" and faq["audience"] == "internal")
     ]
     documents = [(faq, term_set(faq["question"]), term_set(faq["answer"])) for faq in eligible]
     document_frequency = Counter(term for _, question, answer in documents for term in question | answer)
@@ -145,6 +190,8 @@ def search_faqs(dataset: Dataset, caller: Caller, args: SearchFaqsArgs) -> dict:
     ranked = []
 
     for faq, question, answer in documents:
+        if (query & REQUESTED_DETAILS) - (question | answer):
+            continue
         question_matches = query & question
         answer_matches = (query & answer) - question_matches
         matches = question_matches | answer_matches
@@ -152,9 +199,9 @@ def search_faqs(dataset: Dataset, caller: Caller, args: SearchFaqsArgs) -> dict:
             continue
         question_weight = math.fsum(weights[term] for term in question_matches)
         coverage = math.fsum(weights[term] for term in matches) / total_weight
-        specific_question_match = bool(topics & question_matches) or (
-            "duration" in question_matches and len(matches) >= 2
-        )
+        specific_question_match = bool(ACTION_TOPICS & question_matches) or (
+            bool(topics & question_matches) and coverage >= 0.6
+        ) or ("duration" in question_matches and len(matches) >= 2)
         if coverage < 0.6 and not specific_question_match:
             continue
         answer_supports_topic = bool((topics | {"duration"}) & answer_matches) and coverage >= 0.8

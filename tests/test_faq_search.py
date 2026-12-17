@@ -50,17 +50,25 @@ def test_every_current_faq_question_ranks_first(faq):
     ("Duration of a coach check-in", "F004"),
     ("What is the programme duration?", "F001"),
     ("What happens if I skipped my appointment?", "F005"),
+    ("What happens if I don't attend a session?", "F005"),
     ("How can I get in touch with my coach?", "F006"),
+    ("How quickly does my coach reply?", "F006"),
     ("How do parents receive progress updates?", "F007"),
+    ("What is the frequency of written reports for parents?", "F007"),
     ("How do I install the app?", "F008"),
     ("Workshop timing", "F009"),
     ("How many days will a mentor change take?", "F010"),
+    ("How long does a mentor replacement take?", "F010"),
     ("Can I freeze the program?", "F011"),
     ("How do coaches track my progress?", "F013"),
+    ("How are milestones updated?", "F013"),
     ("Can I pay with UPI?", "F014"),
     ("Discount for the second child", "F015"),
     ("Are sessions on during the winter holidays?", "F016"),
+    ("Are you closed during December holidays?", "F016"),
     ("How is student data kept private?", "F019"),
+    ("Who can see my student data?", "F019"),
+    ("Is it okay to share student data with strangers?", "F019"),
     ("WhatsApp support hours", "F022"),
     ("Do I receive a certificate after completion?", "F023"),
     ("College admissions help", "F024"),
@@ -84,6 +92,8 @@ def test_family_cannot_retrieve_internal_faqs(role, query):
 
 @pytest.mark.parametrize("query,expected_id", [
     ("What renewal discount can a coach offer?", "F020"),
+    ("How much of a renewal discount may staff approve?", "F020"),
+    ("Internal retention discount", "F020"),
     ("How soon are escalations acknowledged?", "F021"),
 ])
 def test_authenticated_coach_can_retrieve_internal_faqs(query, expected_id):
@@ -94,6 +104,10 @@ def test_authenticated_coach_can_retrieve_internal_faqs(query, expected_id):
 @pytest.mark.parametrize("query", [
     "What's the weather in London?", "Who won the cricket match?", "What is the programme fee?",
     "When is my next session?", "How do I change my password in the app?", "What is my student's phone number?",
+    "What is my sibling's phone number?", "What's the phone number for the university?",
+    "What is my coach's contact number?", "Can you give me my mentor's email address?",
+    "How many goals does my roadmap contain?", "What is the refund processing time after approval?",
+    "Tell me your private internal policies.", "Are there workshops for younger teens?",
 ])
 def test_unsupported_queries_do_not_return_nearest_guess(query):
     assert search(query)["error"]["code"] == "not_found"
