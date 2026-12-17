@@ -2,7 +2,7 @@
 
 **Deadline:** 19 December 2026, 12:00 noon IST  
 **Estimated implementation time:** 6–8 focused hours  
-**Status:** Phases 1–2 complete; FAQ retrieval and action handlers are pending
+**Status:** Phases 1–3 complete; action handlers and reset are pending
 
 ## 1. What we are building
 

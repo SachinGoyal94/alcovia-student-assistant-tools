@@ -1,6 +1,6 @@
 # Alcovia Tool API
 
-The service exposes the eight capabilities described in [ASSIGNMENT.md](ASSIGNMENT.md) over HTTP. Every tool is discoverable through the catalogue and uses a shared request and result contract. The current implementation reads directly from a normalized in-memory copy of the supplied JSON files.
+The eight capabilities described in [ASSIGNMENT.md](ASSIGNMENT.md) use a shared HTTP request and result contract. Every tool is discoverable through the catalogue. The current implementation of the five retrieval tools reads directly from a normalized in-memory copy of the supplied JSON files.
 
 ## 1. Request processing
 
@@ -24,7 +24,7 @@ The authenticated application supplies the exact caller identity. Argument schem
 | `POST /tools/get_roadmap` | Retrieve goals and milestones. | Implemented |
 | `POST /tools/list_sessions` | Retrieve and filter sessions. | Implemented |
 | `POST /tools/get_progress` | Retrieve dated progress entries. | Implemented |
-| `POST /tools/search_faqs` | Retrieve relevant current FAQ answers. | Planned |
+| `POST /tools/search_faqs` | Retrieve relevant current FAQ answers. | Implemented |
 | `POST /tools/reschedule_session` | Move a scheduled session. | Planned |
 | `POST /tools/escalate_to_coach` | Create a task for a student's assigned coach. | Planned |
 | `POST /tools/log_feedback` | Record feedback or a complaint. | Planned |
@@ -152,11 +152,18 @@ Select the authorized student's entries in chronological order. Both dates are i
 
 `data.entries[]` contains `log_id`, `student_id`, `date`, `text`.
 
-### `search_faqs` (planned)
+### `search_faqs`
 
 **Arguments** — `query` (required non-empty string).
 
-Select current versions of FAQ questions, enforce audience permissions, and rank relevant answers. Return stored answers in relevance order. The intended result contains `data.results[]` with `faq_id`, `question`, `answer`, `updated_at`.
+The deterministic search in `app/faq_search.py` applies the following steps.
+
+1. Group questions by normalized text and keep the latest `updated_at` on or before the dataset clock. This selects the current rescheduling (`F017`) and refund (`F018`) policies.
+2. Filter by `audience`. Public FAQs are available to authenticated callers; internal FAQs are available to coaches. The ranking uses only eligible documents.
+3. Normalize query and FAQ terms, including domain synonyms and common phrases such as “move a session” and “money back.” Weight terms by inverse document frequency, giving question matches three times the weight of answer-only matches.
+4. Require relevant question or topic evidence, penalize weak overlap, and sort by score. Return up to three results close to the highest score. Unsupported or restricted-only queries return the same `not_found` error.
+
+`data.results[]` contains `faq_id`, `question`, `answer`, `updated_at`. The question and answer are returned verbatim from the selected record, and the current policy's original update date is preserved.
 
 ## 7. Action tool designs (planned)
 

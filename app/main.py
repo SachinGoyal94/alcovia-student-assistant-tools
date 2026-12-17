@@ -7,6 +7,7 @@ from pydantic import ValidationError
 from starlette.exceptions import HTTPException
 
 from .access import ToolError, authorize
+from .faq_search import search_faqs
 from .schemas import TOOL_DEFINITIONS, ToolRequest, tool_catalogue
 from .store import load_dataset
 from . import tools
@@ -31,6 +32,7 @@ READ_TOOLS = {
     "get_roadmap": tools.get_roadmap,
     "list_sessions": tools.list_sessions,
     "get_progress": tools.get_progress,
+    "search_faqs": search_faqs,
 }
 
 
