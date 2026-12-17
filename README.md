@@ -4,18 +4,24 @@ JSON-backed HTTP service for Alcovia's teen, parent and coach tools. Built and t
 
 ## Run locally
 
-Create a Python 3.13 virtual environment in `.venv` if needed. From the project root in PowerShell:
+First-time setup from the project root (PowerShell, Python 3.13):
 
 ```powershell
-# First-time setup (only if .venv is absent)
 py -3.13 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Start the service with one command:
+
+```powershell
 .\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-On Linux/macOS, create the environment with `python3.13 -m venv .venv` and use `.venv/bin/python` for installation and startup. At `http://127.0.0.1:8000`, `GET /tools` discovers all eight tools, `POST /tools/<tool_name>` executes them, and `POST /reset` restores the original dataset and clears the action log.
+Skip environment creation if `.venv` already exists. On Linux/macOS, create it with `python3.13 -m venv .venv` and replace the PowerShell executable path with `.venv/bin/python`.
 
-Run the tests with `.\.venv\Scripts\python.exe -m pytest -q`.
+At `http://127.0.0.1:8000`, `GET /tools` discovers all eight tools, `POST /tools/<tool_name>` executes them, and `POST /reset` restores the original dataset and clears the action log.
+
+Run tests with `.\.venv\Scripts\python.exe -m pytest -q`.
 
 ## Design and data decisions
 

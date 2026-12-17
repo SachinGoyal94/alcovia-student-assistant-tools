@@ -1,6 +1,17 @@
-.venv/
+# Local development and personal planning
+/.venv/
+/.freebuff/
+/plan.md
+/.env
+/.env.local
+
+# Python and test artifacts
 __pycache__/
 .pytest_cache/
-*.pyc
-actions_log.jsonl
-.actions_log.jsonl.*.tmp
+*.py[cod]
+.coverage
+htmlcov/
+
+# Generated action journal
+/actions_log.jsonl
+/.actions_log.jsonl.*.tmp
