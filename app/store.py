@@ -83,10 +83,18 @@ def load_dataset(data_dir: Path = DATA_DIR) -> Dataset:
     for session in sessions.values():
         session["student_id"] = normalize_id(session["student_id"])
         session["mentor_id"] = normalize_id(session["mentor_id"])
-        parse_timestamp(session["start"])
+        start = parse_timestamp(session["start"])
         # Missing family summaries have the null representation in the API contract.
         summary = session["summary_for_family"] or ""
         session["summary_for_family"] = summary.strip() or None
+        # The source explicitly confirms completion despite the stale scheduled status.
+        if (
+            start < now
+            and session["status"] == "scheduled"
+            and session["internal_note"] == "Session happened; status not updated in sheet."
+            and session["summary_for_family"]
+        ):
+            session["status"] = "completed"
 
     progress_by_student: dict[str, list[Record]] = {}
     progress_logs = load_index(data_dir / "progress_logs.json", "log_id")

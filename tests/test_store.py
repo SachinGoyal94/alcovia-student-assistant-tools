@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 from datetime import datetime
@@ -33,6 +34,13 @@ class DatasetTests(unittest.TestCase):
         self.assertIsNone(dataset.sessions["S011"]["summary_for_family"])
         self.assertNotIn("ST015", dataset.roadmaps)
         self.assertNotIn("ST015", dataset.progress_by_student)
+
+    def test_stale_session_status_is_normalized_in_working_copy(self):
+        dataset = load_dataset()
+        self.assertEqual(dataset.sessions["S006"]["status"], "completed")
+        source = json.loads((DATA_DIR / "sessions.json").read_text(encoding="utf-8"))
+        original = next(record for record in source if record["session_id"] == "S006")
+        self.assertEqual(original["status"], "scheduled")
 
     def test_compares_mixed_timezone_timestamps_by_instant(self):
         dataset = load_dataset()

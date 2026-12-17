@@ -15,7 +15,7 @@ class ToolModel(BaseModel):
 
 
 class ToolRequest(ToolModel):
-    caller_id: NonEmptyText
+    caller_id: Annotated[str, StringConstraints(min_length=1)]
     role: Role
     args: dict[str, Any]
 
@@ -97,7 +97,8 @@ TOOL_DEFINITIONS: dict[str, tuple[str, type[ToolModel]]] = {
     ),
     "list_sessions": (
         "List an authorized student's sessions in chronological order, including session IDs and family summaries. "
-        "Use upcoming for future scheduled sessions and past for earlier sessions. Omit status to see all sessions.",
+        "Use upcoming for scheduled sessions starting at or after the current time, and past for earlier sessions. "
+        "Omit status to see all sessions.",
         ListSessionsArgs,
     ),
     "get_progress": (

@@ -2,7 +2,7 @@
 
 **Deadline:** 19 December 2026, 12:00 noon IST  
 **Estimated implementation time:** 6–8 focused hours  
-**Status:** Phase 1 foundation complete; retrieval and action handlers are pending
+**Status:** Phases 1–2 complete; FAQ retrieval and action handlers are pending
 
 ## 1. What we are building
 
@@ -106,7 +106,7 @@ Every tool call uses the request envelope from [ASSIGNMENT.md](ASSIGNMENT.md). S
 | Parent | Their linked children |
 | Coach | Their assigned students |
 
-Resolve `caller_id` against the identity dataset for the declared role. Student access is checked in a shared function for the relevant read and action tools. For session changes, resolve the session's owning student and apply the same authorization rule.
+Resolve the exact authenticated `caller_id` against the identity dataset for the declared role. Student access is checked in a shared function for the relevant read and action tools. For session changes, resolve the session's owning student and apply the same authorization rule.
 
 Build responses using explicit field allowlists based on [sample_calls.json](data/sample_calls.json). Student phone numbers, parent emails, raw session internal notes and other private fields stay out of tool responses. Treat all notes and free-text input as untrusted data. Internal FAQs are available only to authenticated coaches, under the proposed audience policy.
 
@@ -117,7 +117,7 @@ Build responses using explicit field allowlists based on [sample_calls.json](dat
 | `invalid_request` | Invalid fields, types, dates, status values, empty required text, or a blocked scheduling conflict. |
 | `needs_clarification` | An ambiguous target or conflicting evidence prevents a reliable answer. |
 
-Return safe error messages that help the assistant recover without disclosing another student's information. Use the same success/error envelope across all tools, including validation failures.
+Return safe error messages that help the assistant recover without disclosing another student's information. All target IDs outside the caller's authorized scope receive the same `forbidden` error, including IDs with no matching student, to avoid exposing whether a student exists. Use the same success/error envelope across all tools, including validation failures.
 
 ## 5. Implement the eight tools
 
@@ -125,7 +125,7 @@ Return safe error messages that help the assistant recover without disclosing an
 |---|---|---|
 | `list_students` | Filter the caller's authorized student list, optionally by name. | Case-insensitive matching; return every accessible match with its ID when names overlap. Include paused students and their status. |
 | `get_roadmap` | Look up the authorized student's roadmap. | Return goals and milestones; report missing roadmaps and handle explicit contradictory evidence. |
-| `list_sessions` | Filter the authorized student's unique sessions by status and actual timestamp. | Upcoming sessions must be scheduled and in the future. Sort chronologically and expose family summaries. |
+| `list_sessions` | Filter the authorized student's unique sessions by status and actual timestamp. | Upcoming sessions must be scheduled and start at or after the dataset clock. Sort chronologically and expose family summaries. |
 | `get_progress` | Filter the authorized student's normalized progress logs by date. | Inclusive `from` and `to`; chronological ordering; reject an inverted range. |
 | `search_faqs` | Rank allowed, current FAQ records against the query. | Latest policy version wins, internal audience is respected, and unsupported questions produce a clear empty/error result. |
 | `reschedule_session` | Validate and update the target session. | Enforce access, status, notice, monthly limit, availability and winter break. Write the action log. |
@@ -161,7 +161,7 @@ The assignment encourages reasonable assumptions for ambiguous cases. These are 
 
 | Case | Proposed interpretation |
 |---|---|
-| Stale scheduled session `S006` | Return it in past sessions and refuse rescheduling. Its stored status is stale, and the dataset explicitly records that the session happened. Document how the response resolves the status. |
+| Stale scheduled session `S006` | Normalize its working-copy status to completed based on the explicit evidence that the session happened. Preserve the original JSON record and refuse rescheduling. |
 | Roadmap/progress conflict for `ST002` | Keep source records intact and return `needs_clarification` for a roadmap whose milestone status is materially contradicted by newer, explicit progress evidence. Avoid silently overwriting milestones. |
 | Cancelled sessions | Exclude them from upcoming and reject attempts to reschedule them. Include their recorded status when the caller asks for all sessions. |
 | Empty history | Return an empty list for a known student's progress or session query with no matching rows. Use `not_found` for an absent roadmap or unsupported FAQ. |
