@@ -262,3 +262,39 @@ def test_failed_log_write_does_not_change_schedule(tmp_path, monkeypatch):
             assert len(records(path)) == 2
 
     asyncio.run(verify())
+
+
+def test_all_fixture_identities_cannot_mutate_other_students(tmp_path):
+    path = tmp_path / "actions_log.jsonl"
+
+    def source(name):
+        return json.loads((DATA_DIR / name).read_text(encoding="utf-8"))
+
+    student_ids = {student["student_id"] for student in source("students.json")}
+    callers = [(student_id, "teen", {student_id}) for student_id in sorted(student_ids)]
+    callers += [(parent["parent_id"], "parent", set(parent["student_ids"])) for parent in source("parents.json")]
+    callers += [(coach["coach_id"], "coach", set(coach["student_ids"])) for coach in source("coaches.json")]
+    sessions = {session["session_id"]: session["student_id"] for session in source("sessions.json")}
+
+    async def verify():
+        async with live_client(path) as (client, app):
+            original = {key: session["start"] for key, session in app.state.dataset.sessions.items()}
+            for caller_id, role, allowed in callers:
+                for student_id in sorted(student_ids - allowed):
+                    escalation = await call(client, "escalate_to_coach", caller_id, role, {
+                        "student_id": student_id, "reason": "support", "summary": "Unauthorized request"
+                    })
+                    feedback = await call(client, "log_feedback", caller_id, role, {
+                        "student_id": student_id, "text": "Unauthorized request"
+                    })
+                    for result in (escalation, feedback):
+                        assert result == {"ok": False, "error": {"code": "forbidden", "message": "Caller cannot access this student."}}
+                for session_id, student_id in sessions.items():
+                    if student_id in allowed:
+                        continue
+                    result = await move(client, session_id, "2026-12-28T15:00:00+05:30", caller_id, role)
+                    assert result == {"ok": False, "error": {"code": "forbidden", "message": "Caller cannot access this session."}}
+            assert records(path) == []
+            assert {key: session["start"] for key, session in app.state.dataset.sessions.items()} == original
+
+    asyncio.run(verify())
