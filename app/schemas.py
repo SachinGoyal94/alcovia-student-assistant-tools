@@ -114,18 +114,21 @@ TOOL_DEFINITIONS: dict[str, tuple[str, type[ToolModel]]] = {
     ),
     "reschedule_session": (
         "Move an authorized student's existing upcoming session to a specified time. Use list_sessions to identify "
-        "the exact session and obtain the intended new datetime before calling. A successful call changes the schedule. "
-        "The tool checks notice periods, quotas and scheduling conflicts.",
+        "the exact session and obtain the intended new datetime with a timezone offset before calling. A successful call changes "
+        "the schedule. The current policy requires at least 12 hours' notice before the original session and allows three moves "
+        "per student per month. Winter break and student or mentor scheduling conflicts can block the move. Explain any refusal "
+        "to the caller and choose a new time or escalate to the coach when appropriate.",
         RescheduleSessionArgs,
     ),
     "escalate_to_coach": (
         "Record an issue requiring the authorized student's assigned coach to follow up. Supply a clear reason and "
-        "summary of the caller's request. A successful call creates a task record and returns its ID.",
+        "summary of the caller's request. Use this when the caller requests coach follow-up, for concerns such as mentor "
+        "changes or unclear progress. A successful call creates a local task record and returns its ID.",
         EscalateToCoachArgs,
     ),
     "log_feedback": (
         "Record feedback or a complaint on behalf of an authorized student. Supply the caller's actual feedback text. "
-        "A successful call creates a feedback record and returns its ID.",
+        "Use this when the caller wants to register feedback. A successful call creates a local feedback record and returns its ID.",
         LogFeedbackArgs,
     ),
 }

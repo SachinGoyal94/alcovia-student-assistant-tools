@@ -3,3 +3,4 @@ __pycache__/
 .pytest_cache/
 *.pyc
 actions_log.jsonl
+.actions_log.jsonl.*.tmp
