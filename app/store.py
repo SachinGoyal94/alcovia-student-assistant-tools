@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
@@ -26,6 +27,29 @@ def normalize_progress_date(value: str) -> str:
     if "/" in value:
         return datetime.strptime(value, "%d/%m/%Y").date().isoformat()
     return date.fromisoformat(value).isoformat()
+
+
+def confirms_session_completion(note: str | None) -> bool:
+    """Recognize a direct, affirmative completion statement in a session note."""
+    subject = r"(?:the )?(?:(?:mentor|coach|coaching) )?session "
+    positive = re.compile(subject + (
+        r"(?:happened|occurred|took place|has taken place|(?:was |has been )?(?:completed|held|conducted))"
+        r"(?: successfully| as planned| as scheduled)?"
+    ))
+    negative = re.compile(subject + (
+        r"(?:did not (?:happen|occur|take place)|never (?:happened|occurred)|"
+        r"(?:was |has been )?not (?:completed|held|conducted)|was cancel(?:l)?ed)\b"
+    ))
+    confirmed = False
+    for clause in re.split(r"(?<=[.;,!?])\s*|\n", note or ""):
+        if clause.rstrip().endswith("?"):
+            continue
+        statement = " ".join(clause.casefold().strip(" .;,!").split())
+        if negative.match(statement):
+            return False
+        if positive.fullmatch(statement):
+            confirmed = True
+    return confirmed
 
 
 def read_json(path: Path) -> Any:
@@ -91,7 +115,7 @@ def load_dataset(data_dir: Path = DATA_DIR) -> Dataset:
         if (
             start < now
             and session["status"] == "scheduled"
-            and session["internal_note"] == "Session happened; status not updated in sheet."
+            and confirms_session_completion(session["internal_note"])
             and session["summary_for_family"]
         ):
             session["status"] = "completed"

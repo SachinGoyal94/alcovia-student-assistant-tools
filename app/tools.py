@@ -1,3 +1,4 @@
+import re
 from datetime import date
 
 from .access import Caller, ToolError, require_student
@@ -15,6 +16,43 @@ def list_students(dataset: Dataset, caller: Caller, args: ListStudentsArgs) -> d
     return {"students": students}
 
 
+def statement_words(text: str) -> str:
+    normalized = text.casefold().replace("’", "'").replace("n't", " not")
+    return " ".join(re.findall(r"\w+", normalized))
+
+
+PENDING_CLAIM = re.compile(
+    r"(?:(?:is|remains|status) )?(?:still )?(?:pending|incomplete|unfinished|in progress)\b"
+    r"|(?:(?:is|was|has) )?(?:still )?not (?:yet |been )*(?:submitted|complete|completed|finished|done|started|begun)\b"
+    r"|(?:is )?yet to be (?:submitted|completed|finished)\b"
+)
+COMPLETED_CLAIM = re.compile(
+    r"(?:(?:is|was|has been) )?(?:now )?(?:complete|completed|finished|done)"
+    r"(?: successfully| today| yesterday| as planned| as scheduled)?"
+)
+
+
+def milestone_claims(title: str, text: str) -> set[str]:
+    """Find explicit status claims attached to the named milestone, with or without quotes."""
+    title_pattern = re.compile(rf"(?<!\w){re.escape(statement_words(title))}(?!\w)")
+    claims = set()
+    for clause in re.split(r"(?<=[.;!?])\s*|\n", text):
+        if clause.rstrip().endswith("?"):
+            continue
+        statement = statement_words(clause)
+        for match in title_pattern.finditer(statement):
+            before = statement[:match.start()].strip()
+            after = statement[match.end():].strip()
+            if re.search(r"\b(?:if|whether|maybe|possibly)\b", before):
+                continue
+            pending_prefix = re.fullmatch(r"(?:still )?(?:pending|incomplete|unfinished)(?: milestone)?", before)
+            if PENDING_CLAIM.match(after) or pending_prefix:
+                claims.add("pending")
+            elif COMPLETED_CLAIM.fullmatch(after):
+                claims.add("done")
+    return claims
+
+
 def get_roadmap(dataset: Dataset, caller: Caller, args: StudentArgs) -> dict:
     student = require_student(dataset, caller, args.student_id)
     student_id = student["student_id"]
@@ -22,22 +60,26 @@ def get_roadmap(dataset: Dataset, caller: Caller, args: StudentArgs) -> dict:
     if roadmap is None:
         raise ToolError("not_found", "This student does not have a roadmap yet.")
 
-    # Only flag explicit newer reports of a completed milestone still being pending.
+    # Use the latest explicit evidence for each named milestone. Conflicting claims
+    # on the same date remain ambiguous because progress entries have no timestamp.
+    today = dataset.now.date().isoformat()
     for goal in roadmap["goals"]:
         for milestone in goal["milestones"]:
             if milestone["status"] != "done":
                 continue
-            quoted_title = f"'{milestone['title'].casefold()}'"
+            claims_by_date: dict[str, set[str]] = {}
             for entry in dataset.progress_by_student.get(student_id, []):
-                if entry["date"] <= roadmap["updated_at"]:
+                if not roadmap["updated_at"] < entry["date"] <= today:
                     continue
-                text = entry["text"].casefold()
-                if quoted_title in text and ("still pending" in text or "not submitted" in text):
-                    raise ToolError(
-                        "needs_clarification",
-                        f"The roadmap marks '{milestone['title']}' done, but newer progress evidence reports it pending. "
-                        "Ask the coach to confirm its status.",
-                    )
+                claims = milestone_claims(milestone["title"], entry["text"])
+                if claims:
+                    claims_by_date.setdefault(entry["date"], set()).update(claims)
+            if claims_by_date and "pending" in claims_by_date[max(claims_by_date)]:
+                raise ToolError(
+                    "needs_clarification",
+                    f"The roadmap marks '{milestone['title']}' done, but newer progress evidence reports it pending. "
+                    "Ask the coach to confirm its status.",
+                )
 
     return {
         "student_id": student_id,

@@ -107,12 +107,77 @@ def test_malformed_http_requests_preserve_error_envelope():
     async def send():
         async with app.router.lifespan_context(app):
             async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-                for body in (b"{", b'{"invalid":"\xff"}', b"", b"[]", b"null"):
+                for body, expected_status in ((b"{", 400), (b'{"invalid":"\xff"}', 400), (b"", 200), (b"[]", 200), (b"null", 200)):
                     response = await client.post("/tools/list_students", content=body, headers={"content-type": "application/json"})
+                    assert response.status_code == expected_status
                     result = response.json()
                     assert result["ok"] is False
                     assert result["error"]["code"] == "invalid_request"
     asyncio.run(send())
+
+
+def test_http_routing_errors_preserve_status_and_envelope():
+    async def send():
+        async with app.router.lifespan_context(app):
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                missing = await client.get("/unknown_endpoint")
+                assert missing.status_code == 404
+                assert missing.json()["error"]["code"] == "not_found"
+                wrong_method = await client.get("/tools/list_students")
+                assert wrong_method.status_code == 405
+                assert wrong_method.json()["error"]["code"] == "invalid_request"
+                assert "POST" in wrong_method.headers["allow"]
+    asyncio.run(send())
+
+
+@pytest.mark.parametrize("note,contradicts", [
+    ("Build the first prototype remains incomplete.", True),
+    ("BUILD THE FIRST PROTOTYPE has not been submitted yet.", True),
+    ("'Build the first prototype' hasn't been completed.", True),
+    ("Pending: Build the first prototype.", True),
+    ("Build the first prototype is still in progress.", True),
+    ("Build the first prototype is not complete.", True),
+    ("Build the first prototype has not been started.", True),
+    ("Build the first prototype is yet to be submitted.", True),
+    ("Build the first prototype is not pending.", False),
+    ("Build the first prototype was pending previously.", False),
+    ("Build the first prototype is still pending?", False),
+    ("The coach asked whether Build the first prototype is pending.", False),
+    ("Another milestone is still pending; Build the first prototype is complete.", False),
+])
+def test_roadmap_detects_explicit_contradictions_without_guessing(note, contradicts):
+    async def send():
+        async with app.router.lifespan_context(app):
+            entry = next(row for row in app.state.dataset.progress_by_student["ST002"] if row["log_id"] == "L057")
+            entry["text"] = note
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                payload = {"caller_id": "ST002", "role": "teen", "args": {"student_id": "ST002"}}
+                return (await client.post("/tools/get_roadmap", json=payload)).json()
+    result = asyncio.run(send())
+    assert result["ok"] == (not contradicts)
+    if contradicts:
+        assert result["error"]["code"] == "needs_clarification"
+
+
+@pytest.mark.parametrize("confirmation_date,expected_ok", [
+    ("2026-12-18", False),  # Same-day claims cannot be ordered using dates alone.
+    ("2026-12-20", True),   # Later explicit completion resolves the earlier conflict.
+    ("2026-12-22", False),  # Future evidence cannot resolve today's conflict.
+])
+def test_roadmap_uses_latest_explicit_claim_as_of_dataset_clock(confirmation_date, expected_ok):
+    async def send():
+        async with app.router.lifespan_context(app):
+            app.state.dataset.progress_by_student["ST002"].append({
+                "log_id": "L999", "student_id": "ST002", "date": confirmation_date,
+                "text": "Build the first prototype is now complete.", "logged_by": "C01",
+            })
+            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
+                payload = {"caller_id": "P002", "role": "parent", "args": {"student_id": "ST002"}}
+                return (await client.post("/tools/get_roadmap", json=payload)).json()
+    result = asyncio.run(send())
+    assert result["ok"] is expected_ok
+    if not expected_ok:
+        assert result["error"]["code"] == "needs_clarification"
 
 
 def test_session_starting_at_dataset_clock_is_upcoming():

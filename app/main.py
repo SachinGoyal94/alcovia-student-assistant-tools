@@ -55,6 +55,8 @@ def error_response(code: str, message: str) -> dict:
 
 
 async def request_validation_error(request: Request, exc: RequestValidationError):
+    if any(error["type"] == "json_invalid" for error in exc.errors()):
+        return JSONResponse(error_response("invalid_request", "Malformed JSON request body."), status_code=400)
     return JSONResponse(error_response("invalid_request", "Invalid tool request. Check the request schema."))
 
 
