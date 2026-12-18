@@ -1,24 +1,16 @@
-import asyncio
 import json
 
-import httpx
 import pytest
 
 from app.faq_search import current_faqs
 from app.main import app
 from app.store import DATA_DIR, load_dataset
+from tests.helpers import call_single
 
 
 def search(query, role="parent", caller_id=None):
     caller_id = caller_id or {"teen": "ST004", "parent": "P001", "coach": "C01"}[role]
-
-    async def send():
-        async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-                return await client.post("/tools/search_faqs", json={
-                    "caller_id": caller_id, "role": role, "args": {"query": query}
-                })
-    return asyncio.run(send()).json()
+    return call_single(app, "search_faqs", caller_id, role, {"query": query})
 
 
 SOURCE_FAQS = json.loads((DATA_DIR / "faqs.json").read_text(encoding="utf-8"))

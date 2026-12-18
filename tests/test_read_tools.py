@@ -1,19 +1,15 @@
 import asyncio
 import json
 
-import httpx
 import pytest
 
 from app.main import app
 from app.store import DATA_DIR
+from tests.helpers import api_client, call_single, call_tool
 
 
 def call(tool, caller_id, role, args):
-    async def send():
-        async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-                return await client.post(f"/tools/{tool}", json={"caller_id": caller_id, "role": role, "args": args})
-    return asyncio.run(send()).json()
+    return call_single(app, tool, caller_id, role, args)
 
 
 SAMPLES = json.loads((DATA_DIR / "sample_calls.json").read_text(encoding="utf-8"))
@@ -105,28 +101,26 @@ def test_out_of_scope_id_errors_do_not_reveal_student_existence():
 
 def test_malformed_http_requests_preserve_error_envelope():
     async def send():
-        async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-                for body, expected_status in ((b"{", 400), (b'{"invalid":"\xff"}', 400), (b"", 200), (b"[]", 200), (b"null", 200)):
-                    response = await client.post("/tools/list_students", content=body, headers={"content-type": "application/json"})
-                    assert response.status_code == expected_status
-                    result = response.json()
-                    assert result["ok"] is False
-                    assert result["error"]["code"] == "invalid_request"
+        async with api_client(app) as client:
+            for body, expected_status in ((b"{", 400), (b'{"invalid":"\xff"}', 400), (b"", 200), (b"[]", 200), (b"null", 200)):
+                response = await client.post("/tools/list_students", content=body, headers={"content-type": "application/json"})
+                assert response.status_code == expected_status
+                result = response.json()
+                assert result["ok"] is False
+                assert result["error"]["code"] == "invalid_request"
     asyncio.run(send())
 
 
 def test_http_routing_errors_preserve_status_and_envelope():
     async def send():
-        async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-                missing = await client.get("/unknown_endpoint")
-                assert missing.status_code == 404
-                assert missing.json()["error"]["code"] == "not_found"
-                wrong_method = await client.get("/tools/list_students")
-                assert wrong_method.status_code == 405
-                assert wrong_method.json()["error"]["code"] == "invalid_request"
-                assert "POST" in wrong_method.headers["allow"]
+        async with api_client(app) as client:
+            missing = await client.get("/unknown_endpoint")
+            assert missing.status_code == 404
+            assert missing.json()["error"]["code"] == "not_found"
+            wrong_method = await client.get("/tools/list_students")
+            assert wrong_method.status_code == 405
+            assert wrong_method.json()["error"]["code"] == "invalid_request"
+            assert "POST" in wrong_method.headers["allow"]
     asyncio.run(send())
 
 
@@ -136,6 +130,9 @@ def test_http_routing_errors_preserve_status_and_envelope():
     ("'Build the first prototype' hasn't been completed.", True),
     ("Pending: Build the first prototype.", True),
     ("Build the first prototype is still in progress.", True),
+    ("Build the first prototype is now pending.", True),
+    ("Build the first prototype is now incomplete.", True),
+    ("Now pending: Build the first prototype.", True),
     ("Build the first prototype is not complete.", True),
     ("Build the first prototype has not been started.", True),
     ("Build the first prototype is yet to be submitted.", True),
@@ -147,12 +144,10 @@ def test_http_routing_errors_preserve_status_and_envelope():
 ])
 def test_roadmap_detects_explicit_contradictions_without_guessing(note, contradicts):
     async def send():
-        async with app.router.lifespan_context(app):
+        async with api_client(app) as client:
             entry = next(row for row in app.state.dataset.progress_by_student["ST002"] if row["log_id"] == "L057")
             entry["text"] = note
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-                payload = {"caller_id": "ST002", "role": "teen", "args": {"student_id": "ST002"}}
-                return (await client.post("/tools/get_roadmap", json=payload)).json()
+            return await call_tool(client, "get_roadmap", "ST002", "teen", {"student_id": "ST002"})
     result = asyncio.run(send())
     assert result["ok"] == (not contradicts)
     if contradicts:
@@ -166,14 +161,12 @@ def test_roadmap_detects_explicit_contradictions_without_guessing(note, contradi
 ])
 def test_roadmap_uses_latest_explicit_claim_as_of_dataset_clock(confirmation_date, expected_ok):
     async def send():
-        async with app.router.lifespan_context(app):
+        async with api_client(app) as client:
             app.state.dataset.progress_by_student["ST002"].append({
                 "log_id": "L999", "student_id": "ST002", "date": confirmation_date,
                 "text": "Build the first prototype is now complete.", "logged_by": "C01",
             })
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-                payload = {"caller_id": "P002", "role": "parent", "args": {"student_id": "ST002"}}
-                return (await client.post("/tools/get_roadmap", json=payload)).json()
+            return await call_tool(client, "get_roadmap", "P002", "parent", {"student_id": "ST002"})
     result = asyncio.run(send())
     assert result["ok"] is expected_ok
     if not expected_ok:
@@ -182,15 +175,13 @@ def test_roadmap_uses_latest_explicit_claim_as_of_dataset_clock(confirmation_dat
 
 def test_session_starting_at_dataset_clock_is_upcoming():
     async def send():
-        async with app.router.lifespan_context(app):
+        async with api_client(app) as client:
             dataset = app.state.dataset
             dataset.sessions["S001"]["start"] = dataset.now.isoformat()
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-                for status, expected in (("upcoming", True), ("past", False)):
-                    payload = {"caller_id": "ST001", "role": "teen", "args": {"student_id": "ST001", "status": status}}
-                    response = await client.post("/tools/list_sessions", json=payload)
-                    ids = {session["session_id"] for session in response.json()["data"]["sessions"]}
-                    assert ("S001" in ids) == expected
+            for status, expected in (("upcoming", True), ("past", False)):
+                result = await call_tool(client, "list_sessions", "ST001", "teen", {"student_id": "ST001", "status": status})
+                ids = {session["session_id"] for session in result["data"]["sessions"]}
+                assert ("S001" in ids) == expected
     asyncio.run(send())
 
 
@@ -204,19 +195,16 @@ def test_all_fixture_identities_respect_student_scope():
     callers += [(coach["coach_id"], "coach", set(coach["student_ids"])) for coach in read("coaches.json")]
 
     async def verify():
-        async with app.router.lifespan_context(app):
-            async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-                for caller_id, role, allowed in callers:
-                    identity = {"caller_id": caller_id, "role": role}
-                    result = (await client.post("/tools/list_students", json={**identity, "args": {}})).json()
-                    assert {student["student_id"] for student in result["data"]["students"]} == allowed
-                    for student_id in student_ids:
-                        for tool in ("get_roadmap", "list_sessions", "get_progress"):
-                            payload = {**identity, "args": {"student_id": student_id}}
-                            result = (await client.post(f"/tools/{tool}", json=payload)).json()
-                            if student_id not in allowed:
-                                assert result["ok"] is False
-                                assert result["error"]["code"] == "forbidden"
-                            else:
-                                assert result["ok"] or (tool == "get_roadmap" and student_id in {"ST002", "ST015"})
+        async with api_client(app) as client:
+            for caller_id, role, allowed in callers:
+                result = await call_tool(client, "list_students", caller_id, role, {})
+                assert {student["student_id"] for student in result["data"]["students"]} == allowed
+                for student_id in student_ids:
+                    for tool in ("get_roadmap", "list_sessions", "get_progress"):
+                        result = await call_tool(client, tool, caller_id, role, {"student_id": student_id})
+                        if student_id not in allowed:
+                            assert result["ok"] is False
+                            assert result["error"]["code"] == "forbidden"
+                        else:
+                            assert result["ok"] or (tool == "get_roadmap" and student_id in {"ST002", "ST015"})
     asyncio.run(verify())

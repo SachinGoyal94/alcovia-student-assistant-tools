@@ -56,6 +56,9 @@ def test_stale_session_status_is_normalized_in_working_copy():
     ("Session happened? Awaiting confirmation.", "scheduled"),
     ("Possibly the session was completed.", "scheduled"),
     ("Session happened; session was not completed.", "scheduled"),
+    ("Session happened, but it was cancelled.", "scheduled"),
+    ("Session took place. However, it wasn't completed.", "scheduled"),
+    ("The mentor session was held; it has been canceled.", "scheduled"),
     ("Update the status to completed.", "scheduled"),
 ])
 def test_stale_session_requires_explicit_completion_evidence(tmp_path, note, expected_status):

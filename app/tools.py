@@ -22,8 +22,8 @@ def statement_words(text: str) -> str:
 
 
 PENDING_CLAIM = re.compile(
-    r"(?:(?:is|remains|status) )?(?:still )?(?:pending|incomplete|unfinished|in progress)\b"
-    r"|(?:(?:is|was|has) )?(?:still )?not (?:yet |been )*(?:submitted|complete|completed|finished|done|started|begun)\b"
+    r"(?:(?:is|remains|status) )?(?:(?:still|now) )?(?:pending|incomplete|unfinished|in progress)\b"
+    r"|(?:(?:is|was|has) )?(?:(?:still|now) )?not (?:yet |been )*(?:submitted|complete|completed|finished|done|started|begun)\b"
     r"|(?:is )?yet to be (?:submitted|completed|finished)\b"
 )
 COMPLETED_CLAIM = re.compile(
@@ -45,7 +45,7 @@ def milestone_claims(title: str, text: str) -> set[str]:
             after = statement[match.end():].strip()
             if re.search(r"\b(?:if|whether|maybe|possibly)\b", before):
                 continue
-            pending_prefix = re.fullmatch(r"(?:still )?(?:pending|incomplete|unfinished)(?: milestone)?", before)
+            pending_prefix = re.fullmatch(r"(?:(?:still|now) )?(?:pending|incomplete|unfinished)(?: milestone)?", before)
             if PENDING_CLAIM.match(after) or pending_prefix:
                 claims.add("pending")
             elif COMPLETED_CLAIM.fullmatch(after):

@@ -36,15 +36,16 @@ def confirms_session_completion(note: str | None) -> bool:
         r"(?:happened|occurred|took place|has taken place|(?:was |has been )?(?:completed|held|conducted))"
         r"(?: successfully| as planned| as scheduled)?"
     ))
-    negative = re.compile(subject + (
+    negative = re.compile(r"(?:but |however )?(?:" + subject + r"|it )" + (
         r"(?:did not (?:happen|occur|take place)|never (?:happened|occurred)|"
-        r"(?:was |has been )?not (?:completed|held|conducted)|was cancel(?:l)?ed)\b"
+        r"(?:was |has been )?not (?:completed|held|conducted)|(?:was |has been )?cancel(?:l)?ed)\b"
     ))
     confirmed = False
     for clause in re.split(r"(?<=[.;,!?])\s*|\n", note or ""):
         if clause.rstrip().endswith("?"):
             continue
-        statement = " ".join(clause.casefold().strip(" .;,!").split())
+        normalized = clause.casefold().replace("’", "'").replace("n't", " not")
+        statement = " ".join(normalized.strip(" .;,!").split())
         if negative.match(statement):
             return False
         if positive.fullmatch(statement):

@@ -2,24 +2,18 @@ import asyncio
 import json
 from contextlib import asynccontextmanager
 
-import httpx
 import pytest
 
 from app.main import create_app
 from app.store import DATA_DIR
+from tests.helpers import api_client, call_tool as call
 
 
 @asynccontextmanager
 async def live_client(path):
     app = create_app(path)
-    async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as client:
-            yield client, app
-
-
-async def call(client, tool, caller_id, role, args):
-    response = await client.post(f"/tools/{tool}", json={"caller_id": caller_id, "role": role, "args": args})
-    return response.json()
+    async with api_client(app) as client:
+        yield client, app
 
 
 async def move(client, session_id, new_datetime, caller_id="ST001", role="teen"):
