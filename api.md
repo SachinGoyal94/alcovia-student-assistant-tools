@@ -32,7 +32,7 @@ The authenticated application supplies the exact caller identity. Argument schem
 
 ## 3. Tool discovery
 
-`GET /tools` returns a JSON array. Each element contains a `name`, a model-facing `description`, and `parameters` containing a JSON Schema for the tool's `args` object. The argument models generate these schemas so discovery and request validation share the same definitions. All eight capabilities are listed. Every description explains the four error codes and appropriate recovery behavior, and the action descriptions explain eligibility and scheduling limits.
+`GET /tools` returns a JSON array. Each element contains a `name`, a model-facing `description`, and `parameters` containing a JSON Schema for the tool's `args` object. The argument models generate these schemas so discovery and request validation share the same definitions. All eight capabilities are listed. Each description explains its applicable error codes and recovery behavior, covering all four codes across the catalogue. Action descriptions explain eligibility and scheduling limits.
 
 ## 4. Common tool call contract
 

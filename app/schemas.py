@@ -74,7 +74,7 @@ class RescheduleSessionArgs(ToolModel):
 
 
 class EscalateToCoachArgs(StudentArgs):
-    reason: NonEmptyText = Field(description="A short reason for escalation, such as mentor_change.")
+    reason: NonEmptyText = Field(description="A short reason, such as mentor_change, scheduling_conflict or progress_clarification.")
     summary: NonEmptyText = Field(description="A factual summary of the issue and relevant user context.")
 
 
@@ -82,42 +82,39 @@ class LogFeedbackArgs(StudentArgs):
     text: NonEmptyText = Field(description="The feedback or complaint supplied by the caller.")
 
 
-ERROR_GUIDANCE = (
-    " If ok is false, read error.code and error.message. forbidden means access or a policy prevents the operation. "
-    "not_found means the requested resource or supported answer is unavailable. invalid_request means correct the "
-    "arguments or resolve the reported constraint before retrying. needs_clarification means ask the caller or coach "
-    "to resolve the missing or conflicting information before acting."
-)
-
-
 TOOL_DEFINITIONS: dict[str, tuple[str, type[ToolModel]]] = {
     "list_students": (
         "Find students the caller is authorized to act for. Use their returned student IDs for other tools. "
         "An optional name filter can narrow the list. An empty list means no authorized students matched. "
-        "If several students match, identify the intended student before calling a student-specific tool.",
+        "If several students match, identify the intended student before calling a student-specific tool. "
+        "A forbidden error means the caller identity is invalid for the role. On invalid_request, correct the request or name filter.",
         ListStudentsArgs,
     ),
     "get_roadmap": (
         "Get an authorized student's goals, milestones, statuses and due dates. Use this when asked about "
-        "the student's personal roadmap or remaining milestones. Report when a roadmap is unavailable, "
-        "and seek clarification when the source records conflict.",
+        "the student's personal roadmap or remaining milestones. forbidden means the caller lacks access. "
+        "not_found means a roadmap is unavailable. For invalid_request, check the student_id argument. "
+        "On needs_clarification, ask the assigned coach to resolve conflicting progress evidence before reporting a milestone's status.",
         StudentArgs,
     ),
     "list_sessions": (
         "List an authorized student's sessions in chronological order, including session IDs and family summaries. "
         "Use upcoming for scheduled sessions starting at or after the current time, and past for earlier sessions. "
-        "Omit status to see all recorded sessions, including cancellations. The summary is family-facing and may be null.",
+        "Omit status to see all recorded sessions, including cancellations. The start field is an ISO 8601 timestamp with a timezone offset. "
+        "The summary is family-facing and may be null. If forbidden, respect the caller's student scope. "
+        "For invalid_request, correct the arguments or status filter.",
         ListSessionsArgs,
     ),
     "get_progress": (
         "Get an authorized student's dated progress entries in chronological order. Both date bounds are optional "
-        "and inclusive. Omit a bound when the caller has not specified one. An empty list means no entries in the range.",
+        "and inclusive. Omit a bound when the caller has not specified one. An empty list means no entries in the range. "
+        "A forbidden error means the caller cannot access the student. invalid_request requires checking the ISO dates and their order.",
         GetProgressArgs,
     ),
     "search_faqs": (
         "Find current Alcovia programme information and policy answers relevant to the question. Results respect "
-        "the caller's audience permissions. If the question cannot be answered by a relevant FAQ, explain that "
-        "the information is unavailable.",
+        "the caller's audience permissions. On not_found, explain that no supported FAQ answer is available. "
+        "forbidden means the caller identity is refused. invalid_request means supply a valid non-empty query.",
         SearchFaqsArgs,
     ),
     "reschedule_session": (
@@ -127,20 +124,25 @@ TOOL_DEFINITIONS: dict[str, tuple[str, type[ToolModel]]] = {
         "cannot reschedule. The current policy requires at least 12 hours' notice before the original session and allows three "
         "successful moves per student per IST calendar month, including repeated moves. The proposed start must differ from "
         "the original and be in the future. Sessions cannot overlap winter break from 30 December through 3 January inclusive, "
-        "or another student or mentor booking. Explain any refusal and choose another time or escalate when appropriate.",
+        "or another student or mentor booking. forbidden means access or policy disallows the move. For invalid_request, "
+        "read the error message and correct the time or choose an available slot. On needs_clarification, ask the coach "
+        "to verify the current scheduling policy before retrying.",
         RescheduleSessionArgs,
     ),
     "escalate_to_coach": (
         "Record an issue requiring the authorized student's assigned coach to follow up. Supply a clear reason and "
         "summary of the caller's request. Use this when the caller requests coach follow-up, for concerns such as mentor "
         "changes or unclear progress. Available for authorized paused students. A successful call creates a local task record "
-        "for the assigned coach and returns its ID.",
+        "for the assigned coach and returns its ID. forbidden means the caller lacks student access. "
+        "For invalid_request, correct the reason or summary. needs_clarification means the assigned coach could not be "
+        "verified, so request confirmation before creating a task.",
         EscalateToCoachArgs,
     ),
     "log_feedback": (
         "Record feedback or a complaint on behalf of an authorized student. Supply the caller's actual feedback text. "
         "Use this when the caller wants to register feedback, including for an authorized paused student. "
-        "A successful call creates a local feedback record and returns its ID.",
+        "A successful call creates a local feedback record and returns its ID. forbidden means access is denied. "
+        "On invalid_request, read the error message and correct the student ID or feedback text before retrying.",
         LogFeedbackArgs,
     ),
 }
@@ -148,6 +150,6 @@ TOOL_DEFINITIONS: dict[str, tuple[str, type[ToolModel]]] = {
 
 def tool_catalogue() -> list[dict[str, Any]]:
     return [
-        {"name": name, "description": description + ERROR_GUIDANCE, "parameters": schema.model_json_schema()}
+        {"name": name, "description": description, "parameters": schema.model_json_schema()}
         for name, (description, schema) in TOOL_DEFINITIONS.items()
     ]

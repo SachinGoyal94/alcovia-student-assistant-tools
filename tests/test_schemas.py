@@ -1,20 +1,18 @@
 import asyncio
 from datetime import date
 
-import httpx
 import pytest
 from pydantic import ValidationError
 
 from app.main import app
 from app.schemas import GetProgressArgs, RescheduleSessionArgs, ToolRequest
+from tests.helpers import api_client
 
 
 def test_tool_catalogue_lists_eight_tools_with_argument_schemas():
     async def get_catalogue():
-        async with app.router.lifespan_context(app):
-            transport = httpx.ASGITransport(app=app)
-            async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-                return await client.get("/tools")
+        async with api_client(app) as client:
+            return await client.get("/tools")
 
     response = asyncio.run(get_catalogue())
 
@@ -31,8 +29,18 @@ def test_tool_catalogue_lists_eight_tools_with_argument_schemas():
         "log_feedback",
     }
     assert all(tool["description"] for tool in tools.values())
-    for tool in tools.values():
-        assert all(code in tool["description"] for code in ("forbidden", "not_found", "invalid_request", "needs_clarification"))
+    expected_errors = {
+        "list_students": {"forbidden", "invalid_request"},
+        "get_roadmap": {"forbidden", "not_found", "invalid_request", "needs_clarification"},
+        "list_sessions": {"forbidden", "invalid_request"},
+        "get_progress": {"forbidden", "invalid_request"},
+        "search_faqs": {"forbidden", "not_found", "invalid_request"},
+        "reschedule_session": {"forbidden", "invalid_request", "needs_clarification"},
+        "escalate_to_coach": {"forbidden", "invalid_request", "needs_clarification"},
+        "log_feedback": {"forbidden", "invalid_request"},
+    }
+    for name, codes in expected_errors.items():
+        assert all(code in tools[name]["description"] for code in codes)
     assert all(tool["parameters"]["type"] == "object" for tool in tools.values())
     assert set(tools["get_progress"]["parameters"]["properties"]) == {"student_id", "from", "to"}
     assert set(tools["reschedule_session"]["parameters"]["required"]) == {"session_id", "new_datetime"}
@@ -40,6 +48,9 @@ def test_tool_catalogue_lists_eight_tools_with_argument_schemas():
     assert "30 December through 3 January" in reschedule
     assert "Paused students cannot reschedule" in reschedule
     assert "12 hours" in reschedule and "three successful moves" in reschedule
+    assert "ISO 8601 timestamp" in tools["list_sessions"]["description"]
+    reason = tools["escalate_to_coach"]["parameters"]["properties"]["reason"]["description"]
+    assert all(example in reason for example in ("mentor_change", "scheduling_conflict", "progress_clarification"))
 
 
 def test_request_requires_supported_role_and_arguments():
