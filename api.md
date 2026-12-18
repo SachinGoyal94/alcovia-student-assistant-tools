@@ -32,7 +32,7 @@ The authenticated application supplies the exact caller identity. Argument schem
 
 ## 3. Tool discovery
 
-`GET /tools` returns a JSON array. Each element contains a `name`, a model-facing `description`, and `parameters` containing a JSON Schema for the tool's `args` object. The argument models generate these schemas so discovery and request validation share the same definitions. All eight capabilities are listed.
+`GET /tools` returns a JSON array. Each element contains a `name`, a model-facing `description`, and `parameters` containing a JSON Schema for the tool's `args` object. The argument models generate these schemas so discovery and request validation share the same definitions. All eight capabilities are listed. Every description explains the four error codes and appropriate recovery behavior, and the action descriptions explain eligibility and scheduling limits.
 
 ## 4. Common tool call contract
 
@@ -106,7 +106,7 @@ Example error when a parent requests data for a student outside their scope:
 | `invalid_request` | The request or its arguments fail validation, the proposed session conflicts with another booking, or a temporary storage failure prevents completing the operation. |
 | `needs_clarification` | Conflicting evidence or ambiguity prevents a reliable answer. |
 
-The application returns the assignment's success/error envelope for tool outcomes. HTTP-layer parsing and routing errors retain their HTTP status with the same structured error format. A storage failure returns HTTP 503 and leaves successful action history and the working dataset unchanged.
+Tool outcomes, including valid JSON with an invalid request envelope or tool arguments, use HTTP 200 with the assignment's `ok` and `error` fields. Malformed JSON or invalid body encoding returns HTTP 400. Missing routes and unsupported methods retain HTTP 404 and 405 respectively, with the same structured error format. A storage failure returns HTTP 503 and leaves successful action history and the working dataset unchanged.
 
 ## 5. Authorization
 
@@ -132,7 +132,7 @@ Filter the caller's authorized students by a case-insensitive partial name after
 
 **Arguments** — `student_id` (required string).
 
-Look up the authorized student's roadmap. Return `not_found` if it is absent. Before returning goals, check for explicit newer progress entries that contradict completed milestones. Such a contradiction returns `needs_clarification` so the assistant can ask the coach to verify the status.
+Look up the authorized student's roadmap. Return `not_found` if it is absent. Match explicit status claims to named milestones in progress entries using normalized words and direct pending, incomplete, in-progress or completion statements. Use the latest explicit evidence after the roadmap update and on or before the dataset clock. A pending claim or contradictory same-day claims for a completed milestone return `needs_clarification`. A later explicit completion can resolve an earlier conflict. Questions, speculative phrases and unrelated notes do not establish a contradiction.
 
 `data` contains `student_id`, `updated_at`, `goals[]`. Each goal contains `goal_id`, `title`, `milestones[]`. Each milestone contains `milestone_id`, `title`, `status`, `due_date`.
 
@@ -140,7 +140,7 @@ Look up the authorized student's roadmap. Return `not_found` if it is absent. Be
 
 **Arguments** — `student_id` (required string), `status` (optional `upcoming` or `past`).
 
-Select the authorized student's unique sessions. Upcoming includes scheduled sessions starting at or after the dataset clock; past includes sessions starting before it. Omit the filter to include all recorded sessions, including cancellations. Sort by the timezone-aware start instant. Explicit evidence of completion corrects stale session `S006` in the working data. Missing family summaries are returned as `null`.
+Select the authorized student's unique sessions. Upcoming includes scheduled sessions starting at or after the dataset clock, and past includes sessions starting before it. Omit the filter to include all recorded sessions, including cancellations. Sort by the timezone-aware start instant. A past scheduled session with a direct affirmative completion statement and a family summary is normalized to completed, resolving stale session `S006`. Uncertain or negative notes do not establish completion. Missing family summaries are returned as `null`.
 
 `data.sessions[]` contains `session_id`, `student_id`, `type`, `mentor_name`, `start`, `duration_min`, `status`, `summary`. The `summary` field uses only `summary_for_family` for every caller role.
 
@@ -158,9 +158,9 @@ Select the authorized student's entries in chronological order. Both dates are i
 
 The deterministic search in `app/faq_search.py` applies the following steps.
 
-1. Group questions by normalized text and keep the latest `updated_at` on or before the dataset clock. This selects the current rescheduling (`F017`) and refund (`F018`) policies.
+1. Group questions by normalized text and keep the latest `updated_at` on or before the dataset clock. This selects the current rescheduling (`F017`) and refund (`F018`) policies. Conflicting answers or audiences sharing the latest date are withheld until a newer version resolves the conflict.
 2. Filter by `audience`. Public FAQs are available to authenticated callers and internal FAQs are available to coaches. An explicit request for internal material uses only permitted internal records. The ranking uses only eligible documents.
-3. Normalize query and FAQ terms, including domain synonyms and common phrases such as “move a session” and “money back.” Weight terms by inverse document frequency, giving question matches three times the weight of answer-only matches.
+3. Normalize query and FAQ terms, including domain synonyms and common phrases such as “move a session,” “skip an appointment,” and “money back.” Safety/security terms combined with data are normalized to privacy, avoiding a privacy match for unrelated safety questions. Weight terms by inverse document frequency, giving question matches three times the weight of answer-only matches.
 4. Require relevant question or topic evidence, penalize weak overlap, and sort by score. Specific requested details such as contact numbers or processing times must be supported by the FAQ text. Return up to three results close to the highest score. Unsupported or restricted-only queries return the same `not_found` error.
 
 `data.results[]` contains `faq_id`, `question`, `answer`, `updated_at`. The question and answer are returned verbatim from the selected record, and the current policy's original update date is preserved.
