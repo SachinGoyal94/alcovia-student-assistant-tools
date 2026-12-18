@@ -168,6 +168,22 @@ def test_feedback_and_escalation_permissions_and_unique_ids(tmp_path):
     asyncio.run(verify())
 
 
+def test_escalation_refuses_unverified_coach_relationship(tmp_path):
+    path = tmp_path / "actions_log.jsonl"
+
+    async def verify():
+        async with live_client(path) as (client, app):
+            app.state.dataset.coaches["C01"]["student_ids"].remove("ST001")
+            result = await call(client, "escalate_to_coach", "ST001", "teen", {
+                "student_id": "ST001", "reason": "support", "summary": "Please contact my coach."
+            })
+            assert result["ok"] is False
+            assert result["error"]["code"] == "needs_clarification"
+            assert records(path) == []
+
+    asyncio.run(verify())
+
+
 def test_reset_restores_fixtures_and_action_history(tmp_path):
     path = tmp_path / "actions_log.jsonl"
     original_bytes = (DATA_DIR / "sessions.json").read_bytes()

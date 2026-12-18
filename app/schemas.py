@@ -82,11 +82,19 @@ class LogFeedbackArgs(StudentArgs):
     text: NonEmptyText = Field(description="The feedback or complaint supplied by the caller.")
 
 
+ERROR_GUIDANCE = (
+    " If ok is false, read error.code and error.message. forbidden means access or a policy prevents the operation. "
+    "not_found means the requested resource or supported answer is unavailable. invalid_request means correct the "
+    "arguments or resolve the reported constraint before retrying. needs_clarification means ask the caller or coach "
+    "to resolve the missing or conflicting information before acting."
+)
+
+
 TOOL_DEFINITIONS: dict[str, tuple[str, type[ToolModel]]] = {
     "list_students": (
         "Find students the caller is authorized to act for. Use their returned student IDs for other tools. "
-        "An optional name filter can narrow the list. If several students match, identify the intended student "
-        "before calling a student-specific tool.",
+        "An optional name filter can narrow the list. An empty list means no authorized students matched. "
+        "If several students match, identify the intended student before calling a student-specific tool.",
         ListStudentsArgs,
     ),
     "get_roadmap": (
@@ -98,12 +106,12 @@ TOOL_DEFINITIONS: dict[str, tuple[str, type[ToolModel]]] = {
     "list_sessions": (
         "List an authorized student's sessions in chronological order, including session IDs and family summaries. "
         "Use upcoming for scheduled sessions starting at or after the current time, and past for earlier sessions. "
-        "Omit status to see all sessions.",
+        "Omit status to see all recorded sessions, including cancellations. The summary is family-facing and may be null.",
         ListSessionsArgs,
     ),
     "get_progress": (
         "Get an authorized student's dated progress entries in chronological order. Both date bounds are optional "
-        "and inclusive. Omit a bound when the caller has not specified one.",
+        "and inclusive. Omit a bound when the caller has not specified one. An empty list means no entries in the range.",
         GetProgressArgs,
     ),
     "search_faqs": (
@@ -115,20 +123,24 @@ TOOL_DEFINITIONS: dict[str, tuple[str, type[ToolModel]]] = {
     "reschedule_session": (
         "Move an authorized student's existing upcoming session to a specified time. Use list_sessions to identify "
         "the exact session and obtain the intended new datetime with a timezone offset before calling. A successful call changes "
-        "the schedule. The current policy requires at least 12 hours' notice before the original session and allows three moves "
-        "per student per month. Winter break and student or mentor scheduling conflicts can block the move. Explain any refusal "
-        "to the caller and choose a new time or escalate to the coach when appropriate.",
+        "the schedule. The student must be active, and the original session must be scheduled in the future. Paused students "
+        "cannot reschedule. The current policy requires at least 12 hours' notice before the original session and allows three "
+        "successful moves per student per IST calendar month, including repeated moves. The proposed start must differ from "
+        "the original and be in the future. Sessions cannot overlap winter break from 30 December through 3 January inclusive, "
+        "or another student or mentor booking. Explain any refusal and choose another time or escalate when appropriate.",
         RescheduleSessionArgs,
     ),
     "escalate_to_coach": (
         "Record an issue requiring the authorized student's assigned coach to follow up. Supply a clear reason and "
         "summary of the caller's request. Use this when the caller requests coach follow-up, for concerns such as mentor "
-        "changes or unclear progress. A successful call creates a local task record and returns its ID.",
+        "changes or unclear progress. Available for authorized paused students. A successful call creates a local task record "
+        "for the assigned coach and returns its ID.",
         EscalateToCoachArgs,
     ),
     "log_feedback": (
         "Record feedback or a complaint on behalf of an authorized student. Supply the caller's actual feedback text. "
-        "Use this when the caller wants to register feedback. A successful call creates a local feedback record and returns its ID.",
+        "Use this when the caller wants to register feedback, including for an authorized paused student. "
+        "A successful call creates a local feedback record and returns its ID.",
         LogFeedbackArgs,
     ),
 }
@@ -136,6 +148,6 @@ TOOL_DEFINITIONS: dict[str, tuple[str, type[ToolModel]]] = {
 
 def tool_catalogue() -> list[dict[str, Any]]:
     return [
-        {"name": name, "description": description, "parameters": schema.model_json_schema()}
+        {"name": name, "description": description + ERROR_GUIDANCE, "parameters": schema.model_json_schema()}
         for name, (description, schema) in TOOL_DEFINITIONS.items()
     ]

@@ -31,9 +31,15 @@ def test_tool_catalogue_lists_eight_tools_with_argument_schemas():
         "log_feedback",
     }
     assert all(tool["description"] for tool in tools.values())
+    for tool in tools.values():
+        assert all(code in tool["description"] for code in ("forbidden", "not_found", "invalid_request", "needs_clarification"))
     assert all(tool["parameters"]["type"] == "object" for tool in tools.values())
     assert set(tools["get_progress"]["parameters"]["properties"]) == {"student_id", "from", "to"}
     assert set(tools["reschedule_session"]["parameters"]["required"]) == {"session_id", "new_datetime"}
+    reschedule = tools["reschedule_session"]["description"]
+    assert "30 December through 3 January" in reschedule
+    assert "Paused students cannot reschedule" in reschedule
+    assert "12 hours" in reschedule and "three successful moves" in reschedule
 
 
 def test_request_requires_supported_role_and_arguments():
