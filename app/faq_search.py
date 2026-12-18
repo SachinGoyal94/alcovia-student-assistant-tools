@@ -21,28 +21,43 @@ PHRASE_ALIASES = {
     "how long": "duration",
     "money back": "refund",
     "second child": "sibling",
+    "family discount": "sibling discount",
+    "two kids": "sibling",
+    "two children": "sibling",
+    "brothers and sisters": "sibling",
+    "brother or sister": "sibling",
     "take a break": "pause",
     "on hold": "pause",
     "year long": "duration year",
     "check ins": "checkin",
     "check in": "checkin",
     "get in touch": "contact",
+    "guidance coach": "coach",
     "year end break": "winter break",
     "christmas break": "winter break",
     "december holidays": "winter break",
+    "new year": "winter",
     "do not attend": "miss",
     "don t attend": "miss",
     "no show": "miss",
     "will not attend": "miss",
     "won t attend": "miss",
+    "cannot attend": "miss",
+    "can t attend": "miss",
+    "unable to attend": "miss",
     "data protection": "privacy",
     "data security": "privacy",
+    "personal data": "student data",
+    "personal information": "student data",
+    "student information": "student data",
+    "student records": "student data",
     "progress updates": "progress report",
     "progress update": "progress report",
     "contact number": "phone",
     "mobile number": "phone",
     "telephone number": "phone",
     "email address": "email",
+    "customer service": "support",
 }
 
 WORD_ALIASES = {
@@ -52,16 +67,19 @@ WORD_ALIASES = {
     "appointment": "session",
     "meeting": "session",
     "mentoring": "mentor",
+    "coaching": "coach",
     "rescheduled": "reschedule",
     "rescheduling": "reschedule",
     "rebook": "reschedule",
     "rebooking": "reschedule",
     "move": "reschedule",
     "shift": "reschedule",
+    "shifting": "reschedule",
     "switch": "change",
     "replacement": "change",
     "replace": "change",
     "postpone": "reschedule",
+    "postponing": "reschedule",
     "cancellation": "cancel",
     "reimbursement": "refund",
     "refunding": "refund",
@@ -73,7 +91,11 @@ WORD_ALIASES = {
     "frequently": "often",
     "misses": "miss",
     "missed": "miss",
+    "missing": "miss",
+    "skip": "miss",
+    "skipping": "miss",
     "skipped": "miss",
+    "absent": "miss",
     "reach": "contact",
     "reply": "response",
     "respond": "response",
@@ -89,10 +111,14 @@ WORD_ALIASES = {
     "accepted": "accept",
     "renewal": "retention",
     "renew": "retention",
+    "concession": "discount",
+    "brother": "sibling",
+    "sister": "sibling",
     "approve": "approval",
     "staff": "coach",
     "protected": "privacy",
     "protect": "privacy",
+    "protecting": "privacy",
     "confidential": "privacy",
     "private": "privacy",
     "see": "visible",
@@ -104,6 +130,7 @@ WORD_ALIASES = {
     "admissions": "application",
     "escalate": "escalation",
     "holiday": "break",
+    "vacation": "break",
     "completion": "complete",
     "graduate": "complete",
     "teen": "student",
@@ -148,9 +175,16 @@ def term_set(text: str) -> set[str]:
         terms.add("mentor_change")
     if {"coach", "response"} <= terms:
         terms.add("coach_response")
+    if {"support", "schedule"} <= terms:
+        terms.remove("schedule")
+        terms.add("hour")
     if {"progress", "track"} <= terms or {"milestone", "update"} <= terms:
         terms.add("progress_tracking")
     if {"student", "visible"} <= terms and terms & {"data", "another", "other"}:
+        terms.add("privacy")
+    data_safety_terms = terms & {"safe", "safety", "secure", "security", "safeguard"}
+    if "data" in terms and data_safety_terms:
+        terms.difference_update(data_safety_terms)
         terms.add("privacy")
     return terms
 
@@ -158,6 +192,7 @@ def term_set(text: str) -> set[str]:
 def current_faqs(dataset: Dataset) -> list[Record]:
     """Select the newest version of each question as of the dataset clock."""
     latest: dict[str, Record] = {}
+    conflicts = set()
     for faq in dataset.faqs.values():
         if date.fromisoformat(faq["updated_at"]) > dataset.now.date():
             continue
@@ -165,7 +200,12 @@ def current_faqs(dataset: Dataset) -> list[Record]:
         previous = latest.get(question)
         if previous is None or faq["updated_at"] > previous["updated_at"]:
             latest[question] = faq
-    return list(latest.values())
+            conflicts.discard(question)
+        elif faq["updated_at"] == previous["updated_at"] and (
+            faq["answer"] != previous["answer"] or faq["audience"] != previous["audience"]
+        ):
+            conflicts.add(question)
+    return [faq for question, faq in latest.items() if question not in conflicts]
 
 
 def search_faqs(dataset: Dataset, caller: Caller, args: SearchFaqsArgs) -> dict:

@@ -50,9 +50,15 @@ def test_every_current_faq_question_ranks_first(faq):
     ("Duration of a coach check-in", "F004"),
     ("What is the programme duration?", "F001"),
     ("What happens if I skipped my appointment?", "F005"),
+    ("What happens if a student skips their mentor session?", "F005"),
+    ("What happens when somebody is skipping a session?", "F005"),
+    ("What happens if a student is absent for a mentor appointment?", "F005"),
+    ("What happens if a student keeps missing sessions?", "F005"),
+    ("What happens when the student cannot attend a mentoring session?", "F005"),
     ("What happens if I don't attend a session?", "F005"),
     ("How can I get in touch with my coach?", "F006"),
     ("How quickly does my coach reply?", "F006"),
+    ("Where can I reach my guidance coach?", "F006"),
     ("How do parents receive progress updates?", "F007"),
     ("What is the frequency of written reports for parents?", "F007"),
     ("How do I install the app?", "F008"),
@@ -64,12 +70,26 @@ def test_every_current_faq_question_ranks_first(faq):
     ("How are milestones updated?", "F013"),
     ("Can I pay with UPI?", "F014"),
     ("Discount for the second child", "F015"),
+    ("Is there any concession for siblings?", "F015"),
+    ("Do brothers and sisters receive a discount?", "F015"),
+    ("Do you offer a family discount for two kids?", "F015"),
     ("Are sessions on during the winter holidays?", "F016"),
     ("Are you closed during December holidays?", "F016"),
+    ("Do we have holidays around New Year?", "F016"),
+    ("When is winter vacation?", "F016"),
     ("How is student data kept private?", "F019"),
+    ("Is my student data safe?", "F019"),
+    ("How is student data kept safe?", "F019"),
+    ("How do you safeguard student data?", "F019"),
+    ("Is student data secure?", "F019"),
+    ("How do you protect our personal information?", "F019"),
+    ("Do you keep personal data secure?", "F019"),
+    ("Who can access student records?", "F019"),
     ("Who can see my student data?", "F019"),
     ("Is it okay to share student data with strangers?", "F019"),
     ("WhatsApp support hours", "F022"),
+    ("What are WhatsApp customer service timings?", "F022"),
+    ("What is the coaching duration?", "F004"),
     ("Do I receive a certificate after completion?", "F023"),
     ("College admissions help", "F024"),
 ])
@@ -108,6 +128,7 @@ def test_authenticated_coach_can_retrieve_internal_faqs(query, expected_id):
     "What is my coach's contact number?", "Can you give me my mentor's email address?",
     "How many goals does my roadmap contain?", "What is the refund processing time after approval?",
     "Tell me your private internal policies.", "Are there workshops for younger teens?",
+    "Are there scholarships or financial aid?", "Is the programme physically safe?",
 ])
 def test_unsupported_queries_do_not_return_nearest_guess(query):
     assert search(query)["error"]["code"] == "not_found"
@@ -124,3 +145,15 @@ def test_future_policy_is_not_treated_as_current():
     assert len(ids) == 22
     assert {"F017", "F018"} <= ids
     assert ids.isdisjoint({"F002", "F003", "F999"})
+
+
+def test_same_date_conflicting_faqs_are_withheld_until_newer_version():
+    dataset = load_dataset()
+    dataset.faqs["F999"] = {**dataset.faqs["F018"], "faq_id": "F999", "answer": "Different refund terms."}
+    ids = {faq["faq_id"] for faq in current_faqs(dataset)}
+    assert ids.isdisjoint({"F003", "F018", "F999"})
+
+    dataset.faqs["F998"] = {**dataset.faqs["F018"], "faq_id": "F998", "updated_at": "2026-12-20"}
+    ids = {faq["faq_id"] for faq in current_faqs(dataset)}
+    assert "F998" in ids
+    assert ids.isdisjoint({"F003", "F018", "F999"})
