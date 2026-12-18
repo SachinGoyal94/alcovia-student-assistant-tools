@@ -38,7 +38,7 @@ def confirms_session_completion(note: str | None) -> bool:
     ))
     negative = re.compile(r"(?:but |however )?(?:" + subject + r"|it )" + (
         r"(?:did not (?:happen|occur|take place)|never (?:happened|occurred)|"
-        r"(?:was |has been )?not (?:completed|held|conducted)|(?:was |has been )?cancel(?:l)?ed)\b"
+        r"(?:(?:was |has been )?not |has not been )(?:completed|held|conducted)|(?:was |has been )?cancel(?:l)?ed)\b"
     ))
     confirmed = False
     for clause in re.split(r"(?<=[.;,!?])\s*|\n", note or ""):

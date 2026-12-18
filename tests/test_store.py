@@ -58,6 +58,9 @@ def test_stale_session_status_is_normalized_in_working_copy():
     ("Session happened; session was not completed.", "scheduled"),
     ("Session happened, but it was cancelled.", "scheduled"),
     ("Session took place. However, it wasn't completed.", "scheduled"),
+    ("Session happened, but it has not been completed.", "scheduled"),
+    ("Session took place; however it hasn't been completed.", "scheduled"),
+    ("Session happened; it hasn’t been held.", "scheduled"),
     ("The mentor session was held; it has been canceled.", "scheduled"),
     ("Update the status to completed.", "scheduled"),
 ])
